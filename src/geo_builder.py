@@ -3,22 +3,20 @@ import json
 import requests
 import pandas as pd
 
-DATAMEET_DISTRICT_URL = "/".join([
+TN_GEOJSON_MIRRORS = [
     "https://githubusercontent.com",
-    "geohacker",
-    "india",
-    "master",
-    "district",
-    "india_district.geojson",
-])
+    "https://githubusercontent.com",
+]
 
 NAME_NORMALIZE = {
     "kancheepuram": "Kanchipuram",
+    "kanchipuram": "Kanchipuram",
     "tiruvallur": "Tiruvallur",
     "thiruvallur": "Tiruvallur",
     "viluppuram": "Villupuram",
     "villupuram": "Villupuram",
     "tiruchirappalli": "Tiruchirappalli",
+    "trichy": "Tiruchirappalli",
     "thoothukkudi": "Thoothukudi",
     "tuticorin": "Thoothukudi",
     "kanniyakumari": "Kanniyakumari",
@@ -31,6 +29,7 @@ NAME_NORMALIZE = {
     "tirunelveli": "Tirunelveli",
     "ramanathapuram": "Ramanathapuram",
     "nagapattinam": "Nagapattinam",
+    "mayiladuthurai": "Mayiladuthurai",
     "thanjavur": "Thanjavur",
     "thiruvarur": "Tiruvarur",
     "tiruvarur": "Tiruvarur",
@@ -38,8 +37,12 @@ NAME_NORMALIZE = {
     "ariyalur": "Ariyalur",
     "perambalur": "Perambalur",
     "cuddalore": "Cuddalore",
+    "kallakurichi": "Kallakurichi",
     "tiruvannamalai": "Tiruvannamalai",
     "vellore": "Vellore",
+    "ranipet": "Ranipet",
+    "tirupattur": "Tirupattur",
+    "tirupathur": "Tirupattur",
     "krishnagiri": "Krishnagiri",
     "dharmapuri": "Dharmapuri",
     "salem": "Salem",
@@ -51,35 +54,50 @@ NAME_NORMALIZE = {
     "dindigul": "Dindigul",
     "madurai": "Madurai",
     "theni": "Theni",
+    "tenkasi": "Tenkasi",
+    "chengalpattu": "Chengalpattu",
     "chennai": "Chennai",
 }
 
+def _extract_dist_name(props: dict) -> str:
+    for key in ("dtname", "DISTRICT", "district", "NAME_2", "Dist_Name", "dist_name", "name"):
+        val = props.get(key)
+        if val and str(val).strip():
+            return str(val).strip()
+    return ""
+
 def build_boundaries(vuln_csv_path: str, out_dir: str):
     """
-    Downloads official DataMeet / open-source India district GeoJSON boundaries
-    and extracts Tamil Nadu districts with zero synthetic polygons.
+    Downloads the official 38-district Tamil Nadu GeoJSON boundary file
+    from open-source DataMeet / Indian-Shapefiles GitHub mirrors.
     """
     os.makedirs(out_dir, exist_ok=True)
     dist_path = os.path.join(out_dir, "tn_districts.geojson")
     df_v = pd.read_csv(vuln_csv_path)
     meta_lookup = df_v.set_index("district").to_dict(orient="index")
 
-    try:
-        resp = requests.get(DATAMEET_DISTRICT_URL, timeout=25)
-        resp.raise_for_status()
-        india_geo = resp.json()
-    except Exception:
+    raw_geo = None
+    for url in TN_GEOJSON_MIRRORS:
+        try:
+            resp = requests.get(url, timeout=25)
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("features"):
+                raw_geo = data
+                break
+        except Exception:
+            continue
+
+    if not raw_geo:
         return dist_path, None
 
     tn_features = []
-    for feat in india_geo.get("features", []):
+    for feat in raw_geo.get("features", []):
         props = feat.get("properties", {})
-        state_val = str(props.get("NAME_1") or props.get("ST_NM") or props.get("state") or "").strip().lower()
-        if "tamil" not in state_val:
+        raw_dist = _extract_dist_name(props)
+        if not raw_dist:
             continue
-
-        raw_dist = str(props.get("NAME_2") or props.get("DISTRICT") or props.get("district") or "").strip()
-        norm_dist = NAME_NORMALIZE.get(raw_dist.lower(), raw_dist)
+        norm_dist = NAME_NORMALIZE.get(raw_dist.lower(), raw_dist.title())
         info = meta_lookup.get(norm_dist, {})
 
         tn_features.append({
