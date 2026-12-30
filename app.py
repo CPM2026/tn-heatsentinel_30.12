@@ -140,22 +140,6 @@ with tab_live:
             )
         )
 
-    map_pts = alerts_df.copy()
-    map_pts["label_title"] = map_pts["district"]
-    layers.append(
-        pdk.Layer(
-            "ScatterplotLayer",
-            data=map_pts,
-            get_position="[lon, lat]",
-            get_fill_color="fill_color",
-            get_line_color=[255, 255, 255, 220],
-            stroked=True,
-            line_width_min_pixels=1.5,
-            get_radius=12000,
-            pickable=True,
-        )
-    )
-
     left_col, right_col = st.columns([1.15, 1])
     with left_col:
         view_state = pdk.ViewState(latitude=10.85, longitude=78.55, zoom=6.3, pitch=0)
