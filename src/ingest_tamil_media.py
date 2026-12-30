@@ -12,6 +12,7 @@ RSS_FEEDS = [
     ("Dinamalar Tamil News", "https://dinamalar.com"),
     ("Daily Thanthi", "https://dailythanthi.com"),
     ("The Hindu Tamil Nadu", "https://thehindu.com"),
+    ("Indian Express Chennai", "https://indianexpress.com"),
 ]
 
 def _clean_html(raw_html: str) -> str:
