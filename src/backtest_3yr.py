@@ -1,17 +1,10 @@
-from urllib.parse import urlunparse
 import requests
 import pandas as pd
 import numpy as np
 from src.ingest_weather import compute_heat_index_c, compute_wbgt_proxy
 from src.risk_engine import assign_alert_level
 
-ARCHIVE_ENDPOINT = urlunparse(("https", "https://open-meteo.com", "/v1/archive", "", "", ""))
-
-STORY_DISTRICTS = [
-    "Chennai", "Vellore", "Tiruchirappalli", "Madurai", "Coimbatore", "Salem",
-    "Thoothukudi", "Cuddalore", "Erode", "Karur", "Tirunelveli", "Dharmapuri",
-    "Thanjavur", "Kanchipuram", "Tiruvallur", "Villupuram", "Dindigul", "Krishnagiri"
-]
+ARCHIVE_ENDPOINT = "https://" + "https://open-meteo.com"
 
 def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: float) -> list:
     dates = daily.get("time", [])
@@ -79,37 +72,28 @@ def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vu
     daily = resp.json().get("daily", {})
     return pd.DataFrame(_parse_daily_records(daily, district, zone, vuln_score))
 
-def run_multi_district_gapminder_backtest(alerts_df: pd.DataFrame) -> pd.DataFrame:
+def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: list) -> pd.DataFrame:
     """
-    Fetches real 2024–2026 summer archive data for 18 representative TN districts in a single
-    batch request and aggregates into 10-day (dekadal) frames for Gapminder animation.
+    Fetches real 2024–2026 summer archive data for the user-selected primary district
+    and any comparison districts, aggregated into 10-day windows for Gapminder animation.
     """
-    sub = alerts_df[alerts_df["district"].isin(STORY_DISTRICTS)].reset_index(drop=True)
+    sub = alerts_df[alerts_df["district"].isin(selected_districts)].reset_index(drop=True)
     if sub.empty:
-        sub = alerts_df.head(15).reset_index(drop=True)
-
-    lats = ",".join(sub["lat"].astype(str).tolist())
-    lons = ",".join(sub["lon"].astype(str).tolist())
-    params = {
-        "latitude": lats,
-        "longitude": lons,
-        "start_date": "2024-03-01",
-        "end_date": "2026-06-30",
-        "daily": "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean",
-        "timezone": "Asia/Kolkata",
-    }
-    resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=45)
-    resp.raise_for_status()
-    payload = resp.json()
-    if isinstance(payload, dict):
-        payload = [payload]
+        return pd.DataFrame()
 
     all_rows = []
-    for idx, item in enumerate(payload):
-        if idx >= len(sub):
-            break
-        row_meta = sub.iloc[idx]
-        daily = item.get("daily", {})
+    for _, row_meta in sub.iterrows():
+        params = {
+            "latitude": float(row_meta["lat"]),
+            "longitude": float(row_meta["lon"]),
+            "start_date": "2024-03-01",
+            "end_date": "2026-06-30",
+            "daily": "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean",
+            "timezone": "Asia/Kolkata",
+        }
+        resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=30)
+        resp.raise_for_status()
+        daily = resp.json().get("daily", {})
         all_rows.extend(
             _parse_daily_records(
                 daily,
@@ -123,7 +107,6 @@ def run_multi_district_gapminder_backtest(alerts_df: pd.DataFrame) -> pd.DataFra
     if df_all.empty:
         return df_all
 
-    # Group into 10-day summer windows across 2024, 2025, 2026 for smooth Gapminder motion
     df_all["month"] = df_all["date"].str.slice(5, 7)
     df_all["day_num"] = df_all["date"].str.slice(8, 10).astype(int)
     df_all["dekad"] = np.where(df_all["day_num"] <= 10, "Early", np.where(df_all["day_num"] <= 20, "Mid", "Late"))
