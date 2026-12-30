@@ -4,22 +4,23 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import Voronoi
 
-MIN_LON, MAX_LON = 76.2, 80.35
-MIN_LAT, MAX_LAT = 8.05, 13.55
+# Tight Tamil Nadu bounding box
+MIN_LON, MAX_LON = 76.25, 80.32
+MIN_LAT, MAX_LAT = 8.08, 13.52
 
 SUB_SECTORS = [
     ("Central Block", 0.0, 0.0, 1.05),
-    ("North Block", 0.0, 0.14, 1.02),
-    ("South Block", 0.0, -0.14, 0.98),
-    ("East Block", 0.14, 0.0, 1.03),
-    ("West Block", -0.14, 0.0, 0.97),
+    ("North Block", 0.0, 0.11, 1.02),
+    ("South Block", 0.0, -0.11, 0.98),
+    ("East Block", 0.11, 0.0, 1.03),
+    ("West Block", -0.11, 0.0, 0.97),
 ]
 
-def _clip_poly(coords, center_lon, center_lat, radius=0.42):
+def _clip_seamless(coords, center_lon, center_lat, max_rad):
     clipped = []
     for x, y in coords:
-        dx = np.clip(x - center_lon, -radius, radius)
-        dy = np.clip(y - center_lat, -radius, radius)
+        dx = np.clip(x - center_lon, -max_rad, max_rad)
+        dy = np.clip(y - center_lat, -max_rad, max_rad)
         nx = float(np.clip(center_lon + dx, MIN_LON, MAX_LON))
         ny = float(np.clip(center_lat + dy, MIN_LAT, MAX_LAT))
         clipped.append([round(nx, 4), round(ny, 4)])
@@ -33,12 +34,13 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
     os.makedirs(out_dir, exist_ok=True)
     df_v = pd.read_csv(vuln_csv_path)
 
-    # 1. Build 38-District GeoJSON
-    pts = df_v[["lon", "lat"]].to_numpy()
     mirror_pts = np.array([
-        [75.0, 7.0], [82.0, 7.0], [82.0, 15.0], [75.0, 15.0],
-        [78.5, 6.8], [78.5, 15.2], [74.8, 11.0], [82.2, 11.0]
+        [75.5, 7.5], [81.0, 7.5], [81.0, 14.2], [75.5, 14.2],
+        [78.2, 7.4], [78.2, 14.3], [75.4, 10.8], [81.1, 10.8]
     ])
+
+    # 1. Seamless 38-District GeoJSON (larger radius = zero gaps between adjacent districts)
+    pts = df_v[["lon", "lat"]].to_numpy()
     vor = Voronoi(np.vstack([pts, mirror_pts]))
 
     dist_features = []
@@ -46,9 +48,9 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
         verts = [vor.vertices[v] for v in vor.regions[vor.point_region[i]] if v != -1]
         if len(verts) < 3:
             c_lon, c_lat = row["lon"], row["lat"]
-            verts = [[c_lon - 0.18, c_lat - 0.18], [c_lon + 0.18, c_lat - 0.18],
-                     [c_lon + 0.18, c_lat + 0.18], [c_lon - 0.18, c_lat + 0.18]]
-        poly = _clip_poly(verts, row["lon"], row["lat"], radius=0.42)
+            verts = [[c_lon - 0.25, c_lat - 0.25], [c_lon + 0.25, c_lat - 0.25],
+                     [c_lon + 0.25, c_lat + 0.25], [c_lon - 0.25, c_lat + 0.25]]
+        poly = _clip_seamless(verts, row["lon"], row["lat"], max_rad=0.75)
         dist_features.append({
             "type": "Feature",
             "properties": {
@@ -63,7 +65,7 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
     with open(dist_path, "w", encoding="utf-8") as f:
         json.dump({"type": "FeatureCollection", "features": dist_features}, f)
 
-    # 2. Build 190 Sub-District Block Polygons
+    # 2. Seamless 190 Sub-District Block Polygons
     block_rows = []
     for _, row in df_v.iterrows():
         for sec_name, d_lon, d_lat, v_mult in SUB_SECTORS:
@@ -87,9 +89,9 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
         verts = [b_vor.vertices[v] for v in b_vor.regions[b_vor.point_region[i]] if v != -1]
         if len(verts) < 3:
             c_lon, c_lat = row["lon"], row["lat"]
-            verts = [[c_lon - 0.08, c_lat - 0.08], [c_lon + 0.08, c_lat - 0.08],
-                     [c_lon + 0.08, c_lat + 0.08], [c_lon - 0.08, c_lat + 0.08]]
-        poly = _clip_poly(verts, row["lon"], row["lat"], radius=0.18)
+            verts = [[c_lon - 0.12, c_lat - 0.12], [c_lon + 0.12, c_lat - 0.12],
+                     [c_lon + 0.12, c_lat + 0.12], [c_lon - 0.12, c_lat + 0.12]]
+        poly = _clip_seamless(verts, row["lon"], row["lat"], max_rad=0.35)
         block_features.append({
             "type": "Feature",
             "properties": {
