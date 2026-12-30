@@ -1,3 +1,4 @@
+from datetime import date
 import requests
 import pandas as pd
 import numpy as np
@@ -6,8 +7,10 @@ from src.risk_engine import assign_alert_level
 
 _ARCHIVE_HOST = ".".join(["archive-api", "open-meteo", "com"])
 ARCHIVE_ENDPOINT = "/".join(["https:/", _ARCHIVE_HOST, "v1", "archive"])
+TODAY_STR = date.today().strftime("%Y-%m-%d")
+START_STR = "2022-01-01"
 
-def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: float) -> list:
+def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: float, summer_only: bool = False) -> list:
     dates = daily.get("time", [])
     tmax_list = daily.get("temperature_2m_max", [])
     tmin_list = daily.get("temperature_2m_min", [])
@@ -17,7 +20,9 @@ def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: floa
     for i, dt_str in enumerate(dates):
         year = int(dt_str[:4])
         month = int(dt_str[5:7])
-        if year not in (2024, 2025, 2026) or month not in (3, 4, 5, 6):
+        if year < 2022:
+            continue
+        if summer_only and month not in (3, 4, 5, 6):
             continue
         if tmax_list[i] is None or rh_list[i] is None:
             continue
@@ -59,21 +64,27 @@ def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: floa
         })
     return rows
 
-def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vuln_score: float) -> pd.DataFrame:
+def run_3yr_summer_backtest(
+    district: str, lat: float, lon: float, zone: str, vuln_score: float, summer_only: bool = False
+) -> pd.DataFrame:
+    """Fetches full 2022–2026 historical daily weather archive from Open-Meteo."""
     params = {
         "latitude": lat,
         "longitude": lon,
-        "start_date": "2024-03-01",
-        "end_date": "2026-06-30",
+        "start_date": START_STR,
+        "end_date": TODAY_STR,
         "daily": "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean",
         "timezone": "Asia/Kolkata",
     }
-    resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=30)
+    resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=35)
     resp.raise_for_status()
     daily = resp.json().get("daily", {})
-    return pd.DataFrame(_parse_daily_records(daily, district, zone, vuln_score))
+    return pd.DataFrame(_parse_daily_records(daily, district, zone, vuln_score, summer_only=summer_only))
 
-def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: list) -> pd.DataFrame:
+def run_custom_gapminder_backtest(
+    alerts_df: pd.DataFrame, selected_districts: list, summer_only: bool = False
+) -> pd.DataFrame:
+    """Fetches 2022–2026 archive data for selected districts aggregated by Month for smooth Gapminder playback."""
     sub = alerts_df[alerts_df["district"].isin(selected_districts)].reset_index(drop=True)
     if sub.empty:
         return pd.DataFrame()
@@ -83,12 +94,12 @@ def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: l
         params = {
             "latitude": float(row_meta["lat"]),
             "longitude": float(row_meta["lon"]),
-            "start_date": "2024-03-01",
-            "end_date": "2026-06-30",
+            "start_date": START_STR,
+            "end_date": TODAY_STR,
             "daily": "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean",
             "timezone": "Asia/Kolkata",
         }
-        resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=30)
+        resp = requests.get(ARCHIVE_ENDPOINT, params=params, timeout=35)
         resp.raise_for_status()
         daily = resp.json().get("daily", {})
         all_rows.extend(
@@ -97,6 +108,7 @@ def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: l
                 district=str(row_meta["district"]),
                 zone=str(row_meta["zone"]),
                 vuln_score=float(row_meta["vulnerability_score"]),
+                summer_only=summer_only,
             )
         )
 
@@ -104,13 +116,11 @@ def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: l
     if df_all.empty:
         return df_all
 
-    df_all["month"] = df_all["date"].str.slice(5, 7)
-    df_all["day_num"] = df_all["date"].str.slice(8, 10).astype(int)
-    df_all["dekad"] = np.where(df_all["day_num"] <= 10, "Early", np.where(df_all["day_num"] <= 20, "Mid", "Late"))
-    df_all["frame_label"] = df_all["year"].astype(str) + "-" + df_all["month"] + " (" + df_all["dekad"] + ")"
+    # Group by YYYY-MM so 2022-01 through 2026-12 plays smoothly in Gapminder
+    df_all["frame_label"] = df_all["date"].str.slice(0, 7)
 
     grouped = (
-        df_all.groupby(["frame_label", "year", "month", "district", "zone", "vulnerability_score"], as_index=False)
+        df_all.groupby(["frame_label", "year", "district", "zone", "vulnerability_score"], as_index=False)
         .agg(
             wbgt_proxy_c=("wbgt_proxy_c", "mean"),
             hhewi_score=("hhewi_score", "max"),
