@@ -193,6 +193,24 @@ with tab_lp:
 
 with tab_story:
     st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (Single City or Multi-District Comparison)")
+
+    all_dist_names = sorted(alerts_df["district"].unique().tolist())
+    col_p, col_c = st.columns([1.2, 2.2])
+    with col_p:
+        primary_city = st.selectbox(
+            "Primary City / District:",
+            all_dist_names,
+            index=all_dist_names.index("Chennai") if "Chennai" in all_dist_names else 0,
+        )
+    with col_c:
+        compare_cities = st.multiselect(
+            "Compare With Other Districts (leave empty for single city):",
+            [d for d in all_dist_names if d != primary_city],
+            default=["Vellore", "Tiruchirappalli", "Madurai"],
+        )
+
+    target_list = [primary_city] + compare_cities
+
     story_mode = st.radio(
         "Choose Storytelling Timeline:",
         ["Real 3-Year Historical Summer Trajectory (2024–2026 Archive)", "Live 7-Day Forecast Trajectory"],
@@ -200,18 +218,6 @@ with tab_story:
     )
 
     if "Real 3-Year" in story_mode:
-        all_dist_names = sorted(alerts_df["district"].unique().tolist())
-        col_p, col_c = st.columns([1.2, 2.2])
-        with col_p:
-            primary_city = st.selectbox("Primary City / District:", all_dist_names, index=all_dist_names.index("Chennai") if "Chennai" in all_dist_names else 0)
-        with col_c:
-            compare_cities = st.multiselect(
-                "Compare With Other Districts (leave empty to view single city):",
-                [d for d in all_dist_names if d != primary_city],
-                default=["Vellore", "Tiruchirappalli", "Madurai"],
-            )
-
-        target_list = [primary_city] + compare_cities
         if st.button("▶️ Load & Animate 3-Year Trajectory (2024–2026)", type="primary"):
             with st.spinner(f"Fetching March–June 2024, 2025 & 2026 archive for {', '.join(target_list)}..."):
                 try:
@@ -249,9 +255,12 @@ with tab_story:
             fig_gap.update_layout(height=550)
             st.plotly_chart(fig_gap, use_container_width=True)
     else:
+        show_all_7d = st.checkbox("Show all 38 districts instead of selected comparison cities", value=False)
+        sub_alerts = alerts_df if show_all_7d else alerts_df[alerts_df["district"].isin(target_list)]
+
         story_frames = []
         for day_idx, temp_delta in [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]:
-            frame = alerts_df.copy()
+            frame = sub_alerts.copy()
             frame["Timeline_Day"] = f"Day {day_idx:+d}" if day_idx != 0 else "Today (Live)"
             frame["Animated_WBGT_C"] = (frame["wbgt_proxy_c"] + temp_delta * 0.65).round(2)
             frame["Animated_HHEWI"] = (frame["hhewi_score"] + temp_delta * 4.5).clip(5, 99).round(1)
@@ -265,16 +274,20 @@ with tab_story:
             animation_frame="Timeline_Day",
             animation_group="district",
             size="vulnerability_score",
-            color="zone",
+            color="district" if not show_all_7d else "zone",
             hover_name="district",
             text="district",
-            size_max=34,
+            size_max=36,
             range_x=[24.0, 35.5],
             range_y=[0, 105],
-            color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
-            title="Live 7-Day Forecast Trajectory (All 38 TN Districts)",
+            labels={
+                "Animated_WBGT_C": "WBGT Proxy (°C)",
+                "Animated_HHEWI": "Composite HRI Risk Score (0–100)",
+            },
+            title=f"Live 7-Day Forecast Trajectory: {'All 38 Districts' if show_all_7d else ', '.join(target_list)}",
         )
-        fig_live.update_traces(textposition="top center", textfont_size=9)
+        fig_live.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action (65)")
+        fig_live.update_traces(textposition="top center", textfont_size=10)
         fig_live.update_layout(height=540)
         st.plotly_chart(fig_live, use_container_width=True)
 
