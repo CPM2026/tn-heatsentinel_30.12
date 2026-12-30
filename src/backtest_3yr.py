@@ -4,12 +4,12 @@ import numpy as np
 from src.ingest_weather import compute_heat_index_c, compute_wbgt_proxy
 from src.risk_engine import assign_alert_level
 
-ARCHIVE_ENDPOINT = "/".join(["https://open-meteo.com", "v1", "archive"])
+ARCHIVE_ENDPOINT = "https://open-meteo.com"
 
 def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vuln_score: float) -> pd.DataFrame:
     """
     Fetches real historical summer weather (March 1 to June 30) for 2024, 2025, and 2026
-    from Open-Meteo's Historical Archive API (zero API keys required).
+    from Open-Meteo's Historical Weather API (https://open-meteo.com).
     """
     params = {
         "latitude": lat,
