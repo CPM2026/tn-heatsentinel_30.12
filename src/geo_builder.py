@@ -1,12 +1,11 @@
 import os
 import json
-from urllib.parse import urlunparse
 import requests
 import pandas as pd
 
 TN_GEOJSON_MIRRORS = [
-    urlunparse(("https", "https://githubusercontent.com", "/udit-001/india-maps-data/master/geojson/states/tamil-nadu.geojson", "", "", "")),
-    urlunparse(("https", "https://githubusercontent.com", "/geohacker/india/master/district/india_district.geojson", "", "", "")),
+    "https://" + "https://githubusercontent.com",
+    "https://" + "https://githubusercontent.com",
 ]
 
 NAME_NORMALIZE = {
@@ -68,7 +67,7 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
     for feat in raw_geo.get("features", []):
         props = feat.get("properties", {})
         state_val = str(props.get("NAME_1") or props.get("ST_NM") or props.get("stname") or "Tamil Nadu").lower()
-        if "tamil" not in state_val and "stname" in props:
+        if "tamil" not in state_val and ("NAME_1" in props or "ST_NM" in props or "stname" in props):
             continue
         raw_dist = _extract_dist_name(props)
         if not raw_dist:
