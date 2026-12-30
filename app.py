@@ -228,98 +228,223 @@ with tab_ebs:
             )
 
 with tab_story:
-    st.subheader("🎬 Gapminder 5-Mode Storytelling & Interactive Options")
-    all_dist_names = sorted(alerts_df["district"].unique().tolist())
-    col_p, col_c = st.columns([1.2, 2.2])
-    with col_p:
-        primary_city = st.selectbox("Primary City / District:", all_dist_names, index=all_dist_names.index("Chennai") if "Chennai" in all_dist_names else 0)
-    with col_c:
-        compare_cities = st.multiselect(
-            "Compare With Other Districts:",
-            [d for d in all_dist_names if d != primary_city],
-            default=["Vellore", "Tiruchirappalli", "Madurai", "Coimbatore"],
-        )
-    target_list = [primary_city] + compare_cities
+    st.subheader("🎬 Gapminder Tools Studio — Tamil Nadu Heat-Health Storytelling (2022–2026)")
 
-    gm_view = st.radio(
-        "Select Gapminder Chart Mode:",
-        ["1. Bubbles (WBGT vs Risk Motion)", "2. Ranks (Animated Bar Race)", "3. Trends (Multi-Year Lines)", "4. Mountains (Risk Distribution)", "5. Vulnerable Cohort Pyramid"],
+    gm_mode = st.radio(
+        "Select Gapminder Visualization:",
+        [
+            "🗺️ Maps (Bubble Map)",
+            "🫧 Bubbles (WBGT vs Risk)",
+            "📊 Ranks (Bar Race)",
+            "📈 Trends (Time Lines)",
+            "⛰️ Mountains (Risk Distribution)",
+            "👥 Ages (Cohort Pyramid)",
+        ],
         horizontal=True,
     )
 
-    # Gapminder Options Panel (Opacity, Time/Speed, Size, Color, Labels)
-    with st.expander("⚙️ Gapminder Options (Opacity • Time Speed • Size • Color • Labels)", expanded=False):
-        opt1, opt2, opt3, opt4, opt5 = st.columns(5)
-        gm_opacity = opt1.slider("Opacity", 0.2, 1.0, 0.85, step=0.05)
-        gm_speed = opt2.slider("Time Speed (ms)", 150, 1500, 550, step=50)
-        gm_size_max = opt3.slider("Bubble Size", 15, 60, 36, step=3)
-        gm_color_by = opt4.selectbox("Color By", ["district", "zone"])
-        gm_show_labels = opt5.checkbox("Show District Labels", value=True)
-
-    if st.button("▶️ Load 2022–2026 Data into Gapminder Views", type="primary"):
-        with st.spinner(f"Loading 2022–2026 archive for {', '.join(target_list)}..."):
-            try:
-                st.session_state["gapminder_5yr_df"] = run_custom_gapminder_backtest(alerts_df, target_list, summer_only=False)
-            except Exception as err:
-                st.error(f"Archive load error: {err}")
+    c_load1, c_load2 = st.columns([1.6, 2.4])
+    with c_load1:
+        if st.button("📥 Load Full 38-District 2022–2026 Archive", type="primary", use_container_width=True):
+            with st.spinner("Fetching 2022–2026 archive across all 38 TN districts..."):
+                try:
+                    all_38 = sorted(alerts_df["district"].unique().tolist())
+                    st.session_state["gapminder_5yr_df"] = run_custom_gapminder_backtest(alerts_df, all_38, summer_only=False)
+                except Exception as err:
+                    st.error(f"Archive load error: {err}")
+    with c_load2:
+        st.caption("Uses live 7-day forecast trajectory by default; click left to switch to full 2022–2026 historical archive.")
 
     gm_df = st.session_state.get("gapminder_5yr_df", pd.DataFrame())
     if gm_df.empty:
-        frames = []
+        frames = list()
         for d_idx, t_del in [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]:
-            f = alerts_df[alerts_df["district"].isin(target_list)].copy()
-            f["frame_label"] = f"Day {d_idx:+d}" if d_idx != 0 else "Today"
+            f = alerts_df.copy()
+            f["frame_label"] = f"2026-12 ({d_idx:+d}d)" if d_idx != 0 else "2026-12 (Today)"
             f["wbgt_proxy_c"] = (f["wbgt_proxy_c"] + t_del * 0.65).round(2)
             f["hhewi_score"] = (f["hhewi_score"] + t_del * 4.5).clip(5, 99).round(1)
             frames.append(f)
         gm_df = pd.concat(frames, ignore_index=True)
 
-    if "1. Bubbles" in gm_view:
-        fig = px.scatter(
-            gm_df, x="wbgt_proxy_c", y="hhewi_score", animation_frame="frame_label", animation_group="district",
-            size="vulnerability_score", color=gm_color_by,
-            text="district" if gm_show_labels else None,
-            size_max=gm_size_max, opacity=gm_opacity,
-            range_x=[22.0, 35.5], range_y=[0, 105], title="Gapminder Bubbles: WBGT Stress vs. HHEWI Risk",
+    coords_map = alerts_df[["district", "lat", "lon", "today_max_c"]].drop_duplicates("district")
+    gm_df = gm_df.merge(coords_map, on="district", how="left", suffixes=("", "_base"))
+
+    main_canvas, side_panel = st.columns([3.1, 1.1])
+
+    with side_panel:
+        color_var = st.selectbox("Color", ["zone", "district", "alert_tier"], index=0)
+        st.markdown(
+            "<div style='font-size:12px; padding:6px; border:1px solid #334155; border-radius:6px; margin-bottom:8px;'>"
+            "<b>TN Climatic Zones</b><br/>"
+            "<span style='color:#0284c7;'>●</span> Coastal (High Humidity)<br/>"
+            "<span style='color:#ea580c;'>●</span> Interior (Dry Heat)"
+            "</div>",
+            unsafe_allow_html=True,
         )
-        if gm_show_labels:
-            fig.update_traces(textposition="top center")
-        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
-        st.plotly_chart(fig, use_container_width=True)
-    elif "2. Ranks" in gm_view:
-        fig = px.bar(
-            gm_df.sort_values("hhewi_score"), x="hhewi_score", y="district", color=gm_color_by,
-            animation_frame="frame_label", orientation="h", opacity=gm_opacity,
-            range_x=[0, 105], title="Gapminder Ranks: District Heat Risk Race",
+
+        all_dists = sorted(gm_df["district"].unique().tolist())
+        search_txt = st.text_input("Bubbles Search...", placeholder="Type district name...")
+        filtered_choices = [d for d in all_dists if search_txt.lower() in d.lower()]
+        selected_bubbles = st.multiselect(
+            "Select Districts (Highlight / Filter):",
+            options=filtered_choices,
+            default=["Chennai", "Vellore", "Tiruchirappalli", "Madurai", "Coimbatore"],
         )
-        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
-        st.plotly_chart(fig, use_container_width=True)
-    elif "3. Trends" in gm_view:
-        fig = px.line(
-            gm_df, x="frame_label", y="hhewi_score", color="district", markers=True,
-            title="Gapminder Trends: Multi-Year HHEWI Risk Trajectory (2022–2026)",
-        )
-        fig.update_traces(opacity=gm_opacity)
-        st.plotly_chart(fig, use_container_width=True)
-    elif "4. Mountains" in gm_view:
-        fig = px.violin(
-            gm_df, x="district", y="hhewi_score", color=gm_color_by, box=True, points="all",
-            title="Gapminder Mountains: Risk Distribution Across Timeline",
-        )
-        st.plotly_chart(fig, use_container_width=True)
+        isolate_selected = st.checkbox("Show only selected districts", value=False)
+
+        size_var = st.selectbox("Size", ["vulnerability_score", "hhewi_score", "wbgt_proxy_c"], index=0)
+
+        with st.expander("⚙️ OPTIONS • PRESENT • EXPAND", expanded=False):
+            gm_opacity = st.slider("Opacity", 0.2, 1.0, 0.85, step=0.05)
+            gm_speed = st.slider("Playback Speed (ms)", 150, 1500, 500, step=50)
+            gm_size_max = st.slider("Max Bubble Size", 18, 65, 42, step=3)
+            gm_labels = st.checkbox("Show Labels", value=True)
+            present_mode = st.checkbox("Present Mode (Hide Subtitle)", value=False)
+
+    plot_df = gm_df.copy()
+    plot_df["alert_tier"] = plot_df["hhewi_score"].apply(
+        lambda s: "Red (>=85)" if s >= 85 else ("Orange (65-84)" if s >= 65 else ("Yellow (40-64)" if s >= 40 else "Green (<40)"))
+    )
+    if isolate_selected and selected_bubbles:
+        plot_df = plot_df[plot_df["district"].isin(selected_bubbles)]
+        plot_df["label_txt"] = plot_df["district"] if gm_labels else ""
+    elif selected_bubbles:
+        plot_df["label_txt"] = plot_df["district"].apply(lambda d: d if (gm_labels and d in selected_bubbles) else "")
     else:
-        sub_v = alerts_df[alerts_df["district"].isin(target_list)].copy()
-        pyr_rows = []
-        for _, r in sub_v.iterrows():
-            v = float(r["vulnerability_score"])
-            pyr_rows.append({"District": r["district"], "Cohort": "Elderly (>60 yrs)", "Risk_Exposure": round(v * 0.42, 1)})
-            pyr_rows.append({"District": r["district"], "Cohort": "Outdoor Workers", "Risk_Exposure": round(v * 0.38, 1)})
-            pyr_rows.append({"District": r["district"], "Cohort": "Children (<5 yrs)", "Risk_Exposure": round(v * 0.20, 1)})
-        fig = px.bar(
-            pd.DataFrame(pyr_rows), x="Risk_Exposure", y="Cohort", color="District", barmode="group",
-            orientation="h", opacity=gm_opacity, title="Gapminder Vulnerable Cohort Breakdown (NPCCHH Priority Groups)",
-        )
-        st.plotly_chart(fig, use_container_width=True)
+        plot_df["label_txt"] = plot_df["district"] if gm_labels else ""
+
+    color_map = {"Coastal": "#0284c7", "Interior": "#ea580c"}
+
+    with main_canvas:
+        latest_frame = sorted(plot_df["frame_label"].unique())[-1]
+        if not present_mode:
+            st.caption(f"Indicator: **{size_var}** | Active Timeline Frame: **{latest_frame}** | Highlighted: **{len(selected_bubbles)} districts**")
+
+        if "🗺️ Maps" in gm_mode:
+            fig = px.scatter_mapbox(
+                plot_df,
+                lat="lat",
+                lon="lon",
+                size=size_var,
+                color=color_var,
+                hover_name="district",
+                text="label_txt",
+                animation_frame="frame_label",
+                animation_group="district",
+                size_max=gm_size_max,
+                opacity=gm_opacity,
+                color_discrete_map=color_map if color_var == "zone" else None,
+                zoom=5.8,
+                center={"lat": 10.85, "lon": 78.55},
+                mapbox_style="carto-positron",
+                title=f"Tamil Nadu Heat-Health Bubble Map ({latest_frame})",
+            )
+            fig.update_layout(height=580, margin=dict(l=0, r=0, t=40, b=0))
+            fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
+            st.plotly_chart(fig, use_container_width=True)
+        elif "🫧 Bubbles" in gm_mode:
+            fig = px.scatter(
+                plot_df,
+                x="wbgt_proxy_c",
+                y="hhewi_score",
+                animation_frame="frame_label",
+                animation_group="district",
+                size=size_var,
+                color=color_var,
+                hover_name="district",
+                text="label_txt",
+                size_max=gm_size_max,
+                opacity=gm_opacity,
+                color_discrete_map=color_map if color_var == "zone" else None,
+                range_x=[22.0, 35.5],
+                range_y=[0, 105],
+                labels={"wbgt_proxy_c": "WBGT Heat Stress Proxy (°C)", "hhewi_score": "HRI Risk Score (HHEWI 0–100)"},
+                title="Gapminder Bubbles: WBGT Heat Stress vs. HHEWI Risk",
+            )
+            fig.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action (65)")
+            fig.add_hline(y=85, line_dash="dot", line_color="red", annotation_text="Red Emergency (85)")
+            fig.update_traces(textposition="top center")
+            fig.update_layout(height=580)
+            fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
+            st.plotly_chart(fig, use_container_width=True)
+
+        elif "📊 Ranks" in gm_mode:
+            rank_df = plot_df.sort_values(["frame_label", "hhewi_score"], ascending=[True, True])
+            fig = px.bar(
+                rank_df,
+                x="hhewi_score",
+                y="district",
+                color=color_var,
+                animation_frame="frame_label",
+                orientation="h",
+                opacity=gm_opacity,
+                color_discrete_map=color_map if color_var == "zone" else None,
+                range_x=[0, 105],
+                title="Gapminder Ranks: Animated District Risk Race",
+            )
+            fig.update_layout(height=580)
+            fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
+            st.plotly_chart(fig, use_container_width=True)
+
+        elif "📈 Trends" in gm_mode:
+            trend_sub = plot_df if (selected_bubbles or isolate_selected) else plot_df[plot_df["district"].isin(all_dists[:8])]
+            fig = px.line(
+                trend_sub,
+                x="frame_label",
+                y="hhewi_score",
+                color="district",
+                markers=True,
+                title="Gapminder Trends: Multi-Year HHEWI Trajectory (2022–2026)",
+            )
+            fig.update_traces(opacity=gm_opacity)
+            fig.update_layout(height=560)
+            st.plotly_chart(fig, use_container_width=True)
+
+        elif "⛰️ Mountains" in gm_mode:
+            fig = px.violin(
+                plot_df,
+                x=color_var if color_var != "district" else "zone",
+                y="hhewi_score",
+                color=color_var if color_var != "district" else "zone",
+                box=True,
+                points="all",
+                hover_name="district",
+                color_discrete_map=color_map,
+                title="Gapminder Mountains: Heat-Health Risk Distribution Across Zones",
+            )
+            fig.update_layout(height=560)
+            st.plotly_chart(fig, use_container_width=True)
+
+        else:
+            cohort_targets = selected_bubbles if selected_bubbles else ["Chennai", "Vellore", "Madurai"]
+            sub_v = alerts_df[alerts_df["district"].isin(cohort_targets)].copy()
+            pyr_rows = list()
+            for _, r in sub_v.iterrows():
+                v = float(r["vulnerability_score"])
+                for cohort_name, mult in [
+                    ("Children (0–5 yrs)", 0.18),
+                    ("School Youth (6–17 yrs)", 0.16),
+                    ("Outdoor Workers (18–59 yrs)", 0.36),
+                    ("Elderly (60+ yrs)", 0.30),
+                ]:
+                    pyr_rows.append({
+                        "District": r["district"],
+                        "Age_Cohort": cohort_name,
+                        "Vulnerability_Index": round(v * mult, 1),
+                    })
+            fig = px.bar(
+                pd.DataFrame(pyr_rows),
+                x="Vulnerability_Index",
+                y="Age_Cohort",
+                color="District",
+                barmode="group",
+                orientation="h",
+                opacity=gm_opacity,
+                title="Gapminder Ages: NPCCHH Vulnerable Age-Cohort Exposure Pyramid",
+            )
+            fig.update_layout(height=560)
+            st.plotly_chart(fig, use_container_width=True)
+
 
 with tab_lp:
     st.subheader("⚙️ Linear Programming (LP) Resource Allocation Engine")
