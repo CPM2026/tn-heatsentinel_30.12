@@ -157,7 +157,7 @@ with tab_live:
         st.dataframe(alerts_df[display_cols], use_container_width=True, height=440)
 
 with tab_ebs:
-    st.subheader("📰 Event-Based Surveillance (EBS) — Live & 5-Year Archive (2022–2026)")
+    st.subheader("📰 Event-Based Surveillance (EBS) — Datewise & 5-Year Archive (2022–2026)")
     ebs_mode = st.radio(
         "Select EBS Window:",
         ["Historical Archive (2022–2026)", "Live Today RSS Window"],
@@ -166,7 +166,7 @@ with tab_ebs:
 
     if "Historical" in ebs_mode:
         if st.button("📥 Fetch & Cluster 2022–2026 HRI News Archive", type="primary"):
-            with st.spinner("Scanning 2022–2026 Tamil & English news archives and running DFS clustering..."):
+            with st.spinner("Scanning 2022–2026 Tamil & English news archives with exact dates..."):
                 hist_ebs_df = fetch_historical_3yr_ebs(vuln_path)
                 hist_ebs_df.to_csv(os.path.join(ROOT_DIR, "data", "ebs_history_5yr.csv"), index=False)
                 st.session_state["ebs_5yr_df"] = hist_ebs_df
@@ -178,17 +178,54 @@ with tab_ebs:
         )
 
         if ebs_5yr_df.empty:
-            st.info("Click **'Fetch & Cluster 2022–2026 HRI News Archive'** above to pull archived Tamil & English heat-health reports.")
+            st.info("Click **'Fetch & Cluster 2022–2026 HRI News Archive'** above to pull datewise Tamil & English heat-health reports.")
         else:
-            yr_sel = st.multiselect("Filter Years:", ["2022", "2023", "2024", "2025", "2026"], default=["2022", "2023", "2024", "2025", "2026"])
+            if "published_date" not in ebs_5yr_df.columns:
+                ebs_5yr_df["published_date"] = ebs_5yr_df["summer_year"].astype(str) + "-05-15"
+
+            f_col1, f_col2 = st.columns([1.5, 1.5])
+            with f_col1:
+                yr_sel = st.multiselect(
+                    "Filter Years:",
+                    ["2022", "2023", "2024", "2025", "2026"],
+                    default=["2022", "2023", "2024", "2025", "2026"],
+                )
+            with f_col2:
+                date_search = st.text_input("Filter by Exact Date or Month (e.g., 2024-05 or 2026-04-18):", value="")
+
             view_ebs = ebs_5yr_df[ebs_5yr_df["summer_year"].astype(str).isin(yr_sel)] if yr_sel else ebs_5yr_df
-            show_cols = ["summer_year", "cluster_id", "district", "event_category", "incident", "number", "source_count", "severity_score", "matched_keywords", "source", "title", "url"]
-            st.dataframe(view_ebs[[c for c in show_cols if c in view_ebs.columns]], use_container_width=True, height=430)
+            if date_search.strip():
+                view_ebs = view_ebs[view_ebs["published_date"].astype(str).str.contains(date_search.strip(), na=False)]
+
+            view_ebs = view_ebs.sort_values(by=["published_date", "severity_score"], ascending=[False, False])
+
+            show_cols = [
+                "published_date", "summer_year", "cluster_id", "district", "event_category",
+                "incident", "number", "source_count", "severity_score", "source", "title", "url"
+            ]
+            st.dataframe(
+                view_ebs[[c for c in show_cols if c in view_ebs.columns]],
+                use_container_width=True,
+                height=460,
+                column_config={
+                    "published_date": st.column_config.TextColumn("Date (YYYY-MM-DD)"),
+                    "summer_year": st.column_config.TextColumn("Year"),
+                    "cluster_id": st.column_config.TextColumn("Cluster ID"),
+                    "title": st.column_config.TextColumn("Headline", width="large"),
+                    "url": st.column_config.LinkColumn("Open Article", display_text="🔗 Read News"),
+                },
+            )
     else:
         if media_df.empty:
             st.info("0 live HRI media events matched in today's RSS window. Switch to **'Historical Archive (2022–2026)'** above.")
         else:
-            st.dataframe(media_df, use_container_width=True)
+            st.dataframe(
+                media_df,
+                use_container_width=True,
+                column_config={
+                    "url": st.column_config.LinkColumn("Open Article", display_text="🔗 Read News"),
+                },
+            )
 
 with tab_story:
     st.subheader("🎬 Gapminder 5-Mode Storytelling (Bubbles • Ranks • Trends • Distribution • Vulnerable Cohort)")
