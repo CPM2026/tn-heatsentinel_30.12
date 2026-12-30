@@ -56,7 +56,6 @@ def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vu
             hazard = 0.65 * wbgt_s + 0.35 * temp_s
             persist = 0.6 * np.clip((prev_avg - 33.0) / 8.0 * 100.0, 0, 100) + 0.4 * np.clip((tmin - 24.0) / 6.0 * 100.0, 0, 100)
 
-            # Simulated early warning HHEWI (Environmental + Vulnerability + Persistence)
             hhewi = round(float(0.55 * hazard + 0.25 * vuln_score + 0.20 * persist), 1)
 
             all_years.append({
