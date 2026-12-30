@@ -1,0 +1,7 @@
+requests>=2.31.0
+pandas>=2.1.0
+numpy>=1.26.0
+feedparser>=6.0.10
+beautifulsoup4>=4.12.2
+streamlit>=1.32.0
+pydeck>=0.8.1b0

@@ -1,0 +1,37 @@
+name: TN-HeatSentinel Automated Surveillance Pipeline
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'  # Runs every 6 hours (UTC)
+  workflow_dispatch:       # Allows manual trigger from GitHub UI
+
+permissions:
+  contents: write
+
+jobs:
+  ingest-and-score:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Weather, Tamil Media NLP & Risk Fusion Pipeline
+        run: |
+          python src/run_pipeline.py
+
+      - name: Commit and push updated surveillance data
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "TN-HeatSentinel Bot"
+          git add data/live_alerts.csv data/media_signals.csv data/weather_latest.csv
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update HRI surveillance alerts [skip ci]" && git push)
