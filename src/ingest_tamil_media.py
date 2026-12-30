@@ -1,68 +1,74 @@
+from datetime import datetime, timezone, timedelta
 import feedparser
 import pandas as pd
-from datetime import datetime, timezone, timedelta
-from urllib.parse import quote
-from src.nlp_classifier import BilingualHRISemanticClassifier
+from bs4 import BeautifulSoup
+from src.nlp_classifier import build_location_lookup, classify_and_extract_event
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-# Public Google News RSS feeds (Zero API key required)
-QUERIES = [
-    ("Tamil HRI", "வெயில் OR வெப்ப அலை OR மயக்கம் தமிழ்நாடு", "ta", "IN", "IN:ta"),
-    ("Tamil Heat Death", "வெப்ப பக்கவாதம் OR வெயிலுக்கு பலி", "ta", "IN", "IN:ta"),
-    ("Tamil Civic Stress", "குடிநீர் தட்டுப்பாடு OR மின் தடை வெயில் தமிழ்நாடு", "ta", "IN", "IN:ta"),
-    ("English TN Heat", "heatwave OR heatstroke OR dehydration Tamil Nadu", "en", "IN", "IN:en"),
+RSS_FEEDS = [
+    ("Google News Tamil - HRI", "https://google.com"),
+    ("Google News English - TN Heat", "https://google.com"),
+    ("Dinamalar Tamil News", "https://dinamalar.com"),
+    ("Daily Thanthi", "https://dailythanthi.com"),
+    ("The Hindu Tamil Nadu", "https://thehindu.com"),
 ]
 
-def build_rss_url(query: str, hl: str, gl: str, ceid: str) -> str:
-    return f"https://news.google.com/rss/search?q={quote(query)}&hl={hl}&gl={gl}&ceid={ceid}"
+def _clean_html(raw_html: str) -> str:
+    if not raw_html:
+        return ""
+    return BeautifulSoup(raw_html, "html.parser").get_text(" ", strip=True)
 
-def fetch_tamil_media_signals(vuln_csv_path: str = "data/static_vulnerability.csv") -> pd.DataFrame:
-    classifier = BilingualHRISemanticClassifier(vuln_csv_path)
-    now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
+def fetch_tamil_media_signals(vuln_csv_path: str) -> pd.DataFrame:
+    """
+    Implements Health Sentinel Section 3.1 & 3.5:
+    Extracts 'title' and 'description' tags cleanly from RSS/news feeds and runs
+    5-tuple bilingual HRI event extraction.
+    """
+    loc_lookup = build_location_lookup(vuln_csv_path)
+    ts_now = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
+    records = []
 
-    seen_links = set()
-    rows = []
-
-    for feed_label, q, hl, gl, ceid in QUERIES:
-        url = build_rss_url(q, hl, gl, ceid)
+    for source_name, feed_url in RSS_FEEDS:
         try:
-            feed = feedparser.parse(url)
+            parsed = feedparser.parse(feed_url)
         except Exception:
             continue
 
-        for entry in feed.entries[:30]:
+        for entry in parsed.entries[:40]:
+            title = _clean_html(entry.get("title", ""))
+            description = _clean_html(entry.get("summary", entry.get("description", "")))
             link = entry.get("link", "")
-            if not link or link in seen_links:
-                continue
-            seen_links.add(link)
 
-            title = entry.get("title", "")
-            summary = entry.get("summary", "")
-            published = entry.get("published", now_ist)
-            source = entry.get("source", {}).get("title", feed_label)
-
-            cls = classifier.classify(title, summary)
-            if not cls["is_hri_relevant"]:
+            if not title:
                 continue
 
-            for dist in cls["districts"]:
-                rows.append({
-                    "ingested_at_ist": now_ist,
-                    "published": published,
-                    "district": dist,
-                    "event_category": cls["event_category"],
-                    "severity_score": cls["severity_score"],
-                    "semantic_confidence": cls["semantic_confidence"],
-                    "matched_keywords": cls["matched_keywords"],
-                    "source": source,
+            extracted = classify_and_extract_event(title, description, loc_lookup)
+            if extracted is not None:
+                records.append({
+                    "timestamp_ist": ts_now,
+                    "source": source_name,
+                    "district": extracted["district"],
+                    "event_category": extracted["event_category"],
+                    "incident": extracted["incident"],
+                    "incident_type": extracted["incident_type"],
+                    "number": extracted["number"],
+                    "severity_score": extracted["severity_score"],
+                    "semantic_confidence": extracted["semantic_confidence"],
+                    "matched_keywords": extracted["matched_keywords"],
                     "title": title,
+                    "description": description[:240],
                     "url": link,
                 })
 
-    columns = [
-        "ingested_at_ist", "published", "district", "event_category",
-        "severity_score", "semantic_confidence", "matched_keywords",
-        "source", "title", "url"
+    cols = [
+        "timestamp_ist", "source", "district", "event_category", "incident",
+        "incident_type", "number", "severity_score", "semantic_confidence",
+        "matched_keywords", "title", "description", "url"
     ]
-    return pd.DataFrame(rows, columns=columns)
+    if not records:
+        return pd.DataFrame(columns=cols)
+
+    df = pd.DataFrame(records).drop_duplicates(subset=["title"]).reset_index(drop=True)
+    return df
+
