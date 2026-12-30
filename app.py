@@ -13,7 +13,7 @@ if ROOT_DIR not in sys.path:
 
 from src.run_pipeline import main as run_pipeline
 from src.geo_builder import build_boundaries
-from src.backtest_3yr import run_3yr_summer_backtest, run_multi_district_gapminder_backtest
+from src.backtest_3yr import run_3yr_summer_backtest, run_custom_gapminder_backtest
 from src.resource_optimizer import optimize_hri_resources
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -192,7 +192,7 @@ with tab_lp:
     st.dataframe(opt_df[lp_cols], use_container_width=True, height=400)
 
 with tab_story:
-    st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (Linked to 3-Year Archive 2024–2026)")
+    st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (Single City or Multi-District Comparison)")
     story_mode = st.radio(
         "Choose Storytelling Timeline:",
         ["Real 3-Year Historical Summer Trajectory (2024–2026 Archive)", "Live 7-Day Forecast Trajectory"],
@@ -200,19 +200,28 @@ with tab_story:
     )
 
     if "Real 3-Year" in story_mode:
-        if "gapminder_3yr_df" not in st.session_state:
-            st.info("Click below to load real Open-Meteo archive records (March–June 2024, 2025 & 2026) across 18 TN hotspot districts.")
-            if st.button("📥 Load Real 3-Year Archive into Gapminder Motion Chart", type="primary"):
-                with st.spinner("Fetching 3-year summer archive across 18 Tamil Nadu districts..."):
-                    try:
-                        st.session_state["gapminder_3yr_df"] = run_multi_district_gapminder_backtest(alerts_df)
-                    except Exception as err:
-                        st.error(f"Archive load error: {err}")
-                st.rerun()
+        all_dist_names = sorted(alerts_df["district"].unique().tolist())
+        col_p, col_c = st.columns([1.2, 2.2])
+        with col_p:
+            primary_city = st.selectbox("Primary City / District:", all_dist_names, index=all_dist_names.index("Chennai") if "Chennai" in all_dist_names else 0)
+        with col_c:
+            compare_cities = st.multiselect(
+                "Compare With Other Districts (leave empty to view single city):",
+                [d for d in all_dist_names if d != primary_city],
+                default=["Vellore", "Tiruchirappalli", "Madurai"],
+            )
+
+        target_list = [primary_city] + compare_cities
+        if st.button("▶️ Load & Animate 3-Year Trajectory (2024–2026)", type="primary"):
+            with st.spinner(f"Fetching March–June 2024, 2025 & 2026 archive for {', '.join(target_list)}..."):
+                try:
+                    st.session_state["gapminder_3yr_df"] = run_custom_gapminder_backtest(alerts_df, target_list)
+                except Exception as err:
+                    st.error(f"Archive load error: {err}")
 
         story_df = st.session_state.get("gapminder_3yr_df", pd.DataFrame())
         if not story_df.empty:
-            yr_filter = st.multiselect("Filter Summer Years:", [2024, 2025, 2026], default=[2024, 2025, 2026])
+            yr_filter = st.multiselect("Filter Summer Years:", [2024, 2025, 2026], default=[2024, 2025, 2026], key="gm_yrs")
             plot_df = story_df[story_df["year"].isin(yr_filter)] if yr_filter else story_df
             fig_gap = px.scatter(
                 plot_df,
@@ -221,23 +230,22 @@ with tab_story:
                 animation_frame="frame_label",
                 animation_group="district",
                 size="vulnerability_score",
-                color="zone",
+                color="district",
                 hover_name="district",
                 text="district",
-                size_max=34,
+                size_max=36,
                 range_x=[24.0, 35.5],
                 range_y=[0, 105],
-                color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
                 labels={
                     "wbgt_proxy_c": "10-Day Mean WBGT Proxy (°C)",
                     "hhewi_score": "Peak HRI Risk Score (HHEWI 0–100)",
-                    "zone": "Climatic Zone",
+                    "district": "District",
                 },
-                title="Tamil Nadu 3-Year Summer Heatwave Trajectory (2024–2026 Real Open-Meteo Archive)",
+                title=f"3-Year Summer Heat-Health Trajectory: {', '.join(target_list)} (2024–2026)",
             )
             fig_gap.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action (65)")
             fig_gap.add_hline(y=85, line_dash="dot", line_color="red", annotation_text="Red Emergency (85)")
-            fig_gap.update_traces(textposition="top center", textfont_size=9)
+            fig_gap.update_traces(textposition="top center", textfont_size=10)
             fig_gap.update_layout(height=550)
             st.plotly_chart(fig_gap, use_container_width=True)
     else:
