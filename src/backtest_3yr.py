@@ -10,7 +10,7 @@ def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vu
     from the free Open-Meteo Historical Archive API (zero API keys required) and simulates HHEWI.
     """
     all_years = []
-    for year in:
+    for year in range(2024, 2027):
         start_date = f"{year}-03-01"
         end_date = f"{year}-06-30"
         url = (
@@ -43,7 +43,7 @@ def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vu
             wbgt = compute_wbgt_proxy(tmax, rh)
 
             # 3-day rolling persistence
-            prev_slice = [float(x) for x in tmax_list[max(0, i-2):i] if x is not None]
+            prev_slice = [float(x) for x in tmax_list[max(0, i - 2):i] if x is not None]
             prev_avg = float(np.mean(prev_slice)) if prev_slice else tmax
 
             if zone == "Coastal":
