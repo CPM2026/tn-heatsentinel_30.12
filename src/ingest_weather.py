@@ -36,7 +36,7 @@ def compute_wbgt_proxy(temp_c: float, rh: float) -> float:
     return round(float(wbgt), 2)
 
 def fetch_tn_weather(vuln_csv_path: str = "data/static_vulnerability.csv") -> pd.DataFrame:
-    """Fetches live weather & 3-day temperature history from Open-Meteo for all 38 TN districts."""
+    """Fetches live weather & 3-day temperature history from Open-Meteo (No API key needed)."""
     df_dist = pd.read_csv(vuln_csv_path)
     lats = ",".join(df_dist["lat"].astype(str).tolist())
     lons = ",".join(df_dist["lon"].astype(str).tolist())
@@ -97,8 +97,3 @@ def fetch_tn_weather(vuln_csv_path: str = "data/static_vulnerability.csv") -> pd
         })
 
     return pd.DataFrame(records)
-
-if __name__ == "__main__":
-    df = fetch_tn_weather()
-    df.to_csv("data/weather_latest.csv", index=False)
-    print(f"Saved weather data for {len(df)} districts.")
