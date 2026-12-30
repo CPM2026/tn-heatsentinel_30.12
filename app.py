@@ -228,7 +228,7 @@ with tab_ebs:
             )
 
 with tab_story:
-    st.subheader("🎬 Gapminder 5-Mode Storytelling (Bubbles • Ranks • Trends • Distribution • Vulnerable Cohort)")
+    st.subheader("🎬 Gapminder 5-Mode Storytelling & Interactive Options")
     all_dist_names = sorted(alerts_df["district"].unique().tolist())
     col_p, col_c = st.columns([1.2, 2.2])
     with col_p:
@@ -247,6 +247,15 @@ with tab_story:
         horizontal=True,
     )
 
+    # Gapminder Options Panel (Opacity, Time/Speed, Size, Color, Labels)
+    with st.expander("⚙️ Gapminder Options (Opacity • Time Speed • Size • Color • Labels)", expanded=False):
+        opt1, opt2, opt3, opt4, opt5 = st.columns(5)
+        gm_opacity = opt1.slider("Opacity", 0.2, 1.0, 0.85, step=0.05)
+        gm_speed = opt2.slider("Time Speed (ms)", 150, 1500, 550, step=50)
+        gm_size_max = opt3.slider("Bubble Size", 15, 60, 36, step=3)
+        gm_color_by = opt4.selectbox("Color By", ["district", "zone"])
+        gm_show_labels = opt5.checkbox("Show District Labels", value=True)
+
     if st.button("▶️ Load 2022–2026 Data into Gapminder Views", type="primary"):
         with st.spinner(f"Loading 2022–2026 archive for {', '.join(target_list)}..."):
             try:
@@ -256,7 +265,6 @@ with tab_story:
 
     gm_df = st.session_state.get("gapminder_5yr_df", pd.DataFrame())
     if gm_df.empty:
-        # Fallback to live 7-day frames if 5-year archive not yet loaded
         frames = []
         for d_idx, t_del in [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]:
             f = alerts_df[alerts_df["district"].isin(target_list)].copy()
@@ -269,26 +277,33 @@ with tab_story:
     if "1. Bubbles" in gm_view:
         fig = px.scatter(
             gm_df, x="wbgt_proxy_c", y="hhewi_score", animation_frame="frame_label", animation_group="district",
-            size="vulnerability_score", color="district", text="district", size_max=36,
+            size="vulnerability_score", color=gm_color_by,
+            text="district" if gm_show_labels else None,
+            size_max=gm_size_max, opacity=gm_opacity,
             range_x=[22.0, 35.5], range_y=[0, 105], title="Gapminder Bubbles: WBGT Stress vs. HHEWI Risk",
         )
-        fig.update_traces(textposition="top center")
+        if gm_show_labels:
+            fig.update_traces(textposition="top center")
+        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
         st.plotly_chart(fig, use_container_width=True)
     elif "2. Ranks" in gm_view:
         fig = px.bar(
-            gm_df.sort_values("hhewi_score"), x="hhewi_score", y="district", color="district",
-            animation_frame="frame_label", orientation="h", range_x=[0, 105], title="Gapminder Ranks: District Heat Risk Race",
+            gm_df.sort_values("hhewi_score"), x="hhewi_score", y="district", color=gm_color_by,
+            animation_frame="frame_label", orientation="h", opacity=gm_opacity,
+            range_x=[0, 105], title="Gapminder Ranks: District Heat Risk Race",
         )
+        fig.layout.updatemenus[0].buttons[0].args[1]["frame"]["duration"] = gm_speed
         st.plotly_chart(fig, use_container_width=True)
     elif "3. Trends" in gm_view:
         fig = px.line(
             gm_df, x="frame_label", y="hhewi_score", color="district", markers=True,
             title="Gapminder Trends: Multi-Year HHEWI Risk Trajectory (2022–2026)",
         )
+        fig.update_traces(opacity=gm_opacity)
         st.plotly_chart(fig, use_container_width=True)
     elif "4. Mountains" in gm_view:
         fig = px.violin(
-            gm_df, x="district", y="hhewi_score", color="district", box=True, points="all",
+            gm_df, x="district", y="hhewi_score", color=gm_color_by, box=True, points="all",
             title="Gapminder Mountains: Risk Distribution Across Timeline",
         )
         st.plotly_chart(fig, use_container_width=True)
@@ -302,7 +317,7 @@ with tab_story:
             pyr_rows.append({"District": r["district"], "Cohort": "Children (<5 yrs)", "Risk_Exposure": round(v * 0.20, 1)})
         fig = px.bar(
             pd.DataFrame(pyr_rows), x="Risk_Exposure", y="Cohort", color="District", barmode="group",
-            orientation="h", title="Gapminder Vulnerable Cohort Breakdown (NPCCHH Priority Groups)",
+            orientation="h", opacity=gm_opacity, title="Gapminder Vulnerable Cohort Breakdown (NPCCHH Priority Groups)",
         )
         st.plotly_chart(fig, use_container_width=True)
 
