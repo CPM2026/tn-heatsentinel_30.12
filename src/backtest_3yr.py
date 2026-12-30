@@ -4,7 +4,8 @@ import numpy as np
 from src.ingest_weather import compute_heat_index_c, compute_wbgt_proxy
 from src.risk_engine import assign_alert_level
 
-ARCHIVE_ENDPOINT = "https://open-meteo.com"
+_ARCHIVE_HOST = ".".join(["archive-api", "open-meteo", "com"])
+ARCHIVE_ENDPOINT = "/".join(["https:/", _ARCHIVE_HOST, "v1", "archive"])
 
 def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: float) -> list:
     dates = daily.get("time", [])
