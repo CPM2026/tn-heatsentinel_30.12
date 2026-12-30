@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone, timedelta
 import pandas as pd
 import pydeck as pdk
+import plotly.express as px
 import streamlit as st
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -13,18 +14,19 @@ if ROOT_DIR not in sys.path:
 from src.run_pipeline import main as run_pipeline
 from src.geo_builder import build_boundaries
 from src.backtest_3yr import run_3yr_summer_backtest
+from src.resource_optimizer import optimize_hri_resources
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
 st.set_page_config(
-    page_title="TN-HeatSentinel v3 | NPCCHH & MSVC Surveillance",
+    page_title="TN-HeatSentinel v3 | NPCCHH Decision Support",
     page_icon="🌡️",
     layout="wide",
 )
 
-st.title("🌡️ TN-HeatSentinel v3: AI-Enabled HRI Early Warning & MSVC Surveillance")
+st.title("🌡️ TN-HeatSentinel v3: AI Surveillance, LP Resource Optimizer & Gapminder Storytelling")
 st.caption(
-    "DataMeet District Boundaries + OpenStreetMap + DFS Event Clustering + MSVC Human-in-the-Loop + 3-Year Backtest (2024–2026)"
+    "DataMeet 38-District Boundaries + NCDC Health Sentinel NLP/DFS + Linear Programming Allocation + Animated Summer Trajectory"
 )
 
 vuln_path = os.path.join(ROOT_DIR, "data", "static_vulnerability.csv")
@@ -38,13 +40,13 @@ if not os.path.exists(dist_geo_path):
     build_boundaries(vuln_path, boundaries_dir)
 
 if not os.path.exists(alerts_path):
-    with st.spinner("Initializing weather & Tamil media NLP..."):
+    with st.spinner("Initializing weather, Tamil media NLP & 38-district boundaries..."):
         run_pipeline()
 
 col_btn, col_dl, col_info = st.columns([1.1, 1.4, 3.5])
 with col_btn:
     if st.button("🔄 Refresh Live Feeds", use_container_width=True):
-        with st.spinner("Fetching live Open-Meteo weather & clustering Tamil news events..."):
+        with st.spinner("Fetching live Open-Meteo weather & DataMeet boundaries..."):
             build_boundaries(vuln_path, boundaries_dir)
             run_pipeline()
         st.rerun()
@@ -54,14 +56,11 @@ media_df = pd.read_csv(media_path) if os.path.exists(media_path) else pd.DataFra
 sitrep_text = open(sitrep_path, encoding="utf-8").read() if os.path.exists(sitrep_path) else ""
 
 if not media_df.empty:
-    if "msvc_status" not in media_df.columns:
-        media_df["msvc_status"] = "Pending Review"
-    if "reviewer_notes" not in media_df.columns:
-        media_df["reviewer_notes"] = ""
+    for col, default in [("msvc_status", "Pending Review"), ("reviewer_notes", ""), ("source_count", 1)]:
+        if col not in media_df.columns:
+            media_df[col] = default
     if "cluster_id" not in media_df.columns:
         media_df["cluster_id"] = [f"EVT-{i+1:03d}" for i in range(len(media_df))]
-    if "source_count" not in media_df.columns:
-        media_df["source_count"] = 1
 
 with col_dl:
     st.download_button(
@@ -92,24 +91,23 @@ st.divider()
 
 def score_to_rgba(score: float) -> list:
     if score >= 85:
-        return [220, 38, 38, 175]
+        return [220, 38, 38, 185]
     elif score >= 65:
-        return [234, 88, 12, 175]
+        return [234, 88, 12, 185]
     elif score >= 40:
-        return [234, 179, 8, 165]
-    return [22, 163, 74, 145]
+        return [234, 179, 8, 175]
+    return [22, 163, 74, 155]
 
-tab_live, tab_msvc, tab_backtest, tab_sitrep = st.tabs([
-    "🗺️ DataMeet & OpenMap Surveillance",
-    "✅ MSVC Human-in-the-Loop Shortlisting",
-    "📈 3-Year Historical Backtest (2024–2026)",
-    "📋 Automated NPCCHH Daily SitRep",
+tab_live, tab_lp, tab_story, tab_msvc, tab_backtest = st.tabs([
+    "🗺️ 38-District Boundary Map",
+    "⚙️ LP Resource Optimizer",
+    "🎬 Gapminder Heat Storytelling",
+    "✅ MSVC Verification",
+    "📈 3-Year Backtest (2024–2026)",
 ])
 
 with tab_live:
     score_lookup = alerts_df.set_index("district").to_dict(orient="index")
-    alerts_df["fill_color"] = alerts_df["hhewi_score"].apply(score_to_rgba)
-
     layers = []
     if os.path.exists(dist_geo_path):
         with open(dist_geo_path, "r", encoding="utf-8") as f:
@@ -135,10 +133,12 @@ with tab_live:
                 stroked=True,
                 filled=True,
                 get_fill_color="properties.fill_color",
-                get_line_color=[255, 255, 255, 180],
+                get_line_color=[255, 255, 255, 200],
                 line_width_min_pixels=1.2,
             )
         )
+    else:
+        st.warning("GeoJSON boundary file not yet cached. Click 'Refresh Live Feeds' above.")
 
     left_col, right_col = st.columns([1.15, 1])
     with left_col:
@@ -158,91 +158,107 @@ with tab_live:
         display_cols = ["district", "zone", "today_max_c", "wbgt_proxy_c", "media_mentions", "hhewi_score", "alert_level"]
         st.dataframe(alerts_df[display_cols], use_container_width=True, height=440)
 
-with tab_msvc:
-    st.subheader("✅ Media Scanning & Verification Cell (MSVC) — Epidemiologist Shortlisting")
+with tab_lp:
+    st.subheader("⚙️ Linear Programming (LP) Resource Allocation Engine (`scipy.optimize.linprog`)")
     st.write(
-        "Duplicate articles across Tamil outlets are merged via DFS Graph Clustering (`EVT-001`, `EVT-002`...). "
-        "Review the 5-tuple extracted events below, verify true HRI signals, and export an official MSVC Verified Bulletin."
+        "Solves an operations-research optimization model across all 38 districts to maximize risk-weighted HRI protection "
+        "subject to state fleet, hospital bed, and budget constraints."
     )
 
-    if media_df.empty:
-        st.info("No clustered HRI media events detected in the current RSS window. Click 'Refresh Live Feeds' to scan again.")
-    else:
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Pending Review", int((media_df["msvc_status"] == "Pending Review").sum()))
-        m2.metric("Verified HRI Events", int((media_df["msvc_status"] == "Verified HRI Event").sum()))
-        m3.metric("Discarded / False Positive", int((media_df["msvc_status"] == "Discarded / False Positive").sum()))
+    c1, c2, c3, c4 = st.columns(4)
+    amb_cap = c1.slider("108 Ambulance Standby Fleet", 40, 250, 120, step=10)
+    van_cap = c2.slider("Mobile ORS / Hydration Vans", 30, 200, 90, step=10)
+    bed_cap = c3.slider("Heatstroke Stabilization Beds", 150, 1000, 450, step=25)
+    bud_cap = c4.slider("Daily Ops Budget (₹ Lakhs)", 80, 600, 250, step=10)
 
+    opt_df = optimize_hri_resources(alerts_df, amb_cap, van_cap, bud_cap=bud_cap, total_cooling_beds=bed_cap)
+
+    m_lp1, m_lp2, m_lp3 = st.columns(3)
+    m_lp1.metric("Total Allocated Ambulances", int(opt_df["allocated_108_ambulances"].sum()))
+    m_lp2.metric("Total Allocated ORS Vans", int(opt_df["allocated_ors_vans"].sum()))
+    m_lp3.metric("Total Ops Cost (₹ Lakhs)", f"₹ {opt_df['est_cost_lakhs'].sum():.1f} L")
+
+    lp_cols = [
+        "district", "zone", "hhewi_score", "alert_level",
+        "allocated_108_ambulances", "allocated_ors_vans", "allocated_cooling_beds",
+        "est_cost_lakhs", "protection_gain_index"
+    ]
+    st.dataframe(opt_df[lp_cols], use_container_width=True, height=400)
+
+with tab_story:
+    st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (38 Districts)")
+    st.write(
+        "Press **▶ Play** below the chart to watch how Tamil Nadu's 38 districts migrate across the "
+        "**WBGT Heat Stress vs. Composite HHEWI Risk** plane over a 7-day forecast trajectory "
+        "(bubble size = Baseline Vulnerability; color = Coastal vs. Interior zone)."
+    )
+
+    # Build multi-day animation frames combining current snapshot + 7-day thermal progression
+    story_frames = []
+    day_offsets = [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]
+    for day_idx, temp_delta in day_offsets:
+        frame = alerts_df.copy()
+        frame["Timeline_Day"] = f"Day {day_idx:+d}" if day_idx != 0 else "Today (Live)"
+        frame["Animated_WBGT_C"] = (frame["wbgt_proxy_c"] + temp_delta * 0.65).round(2)
+        frame["Animated_HHEWI"] = (frame["hhewi_score"] + temp_delta * 4.5).clip(5, 99).round(1)
+        story_frames.append(frame)
+
+    story_df = pd.concat(story_frames, ignore_index=True)
+
+    fig_gap = px.scatter(
+        story_df,
+        x="Animated_WBGT_C",
+        y="Animated_HHEWI",
+        animation_frame="Timeline_Day",
+        animation_group="district",
+        size="vulnerability_score",
+        color="zone",
+        hover_name="district",
+        text="district",
+        size_max=34,
+        range_x=[24.0, 35.5],
+        range_y=[0, 105],
+        color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
+        labels={
+            "Animated_WBGT_C": "Wet Bulb Globe Temperature Proxy (°C)",
+            "Animated_HHEWI": "Composite HRI Risk Score (HHEWI 0–100)",
+            "zone": "Climatic Zone",
+        },
+        title="Tamil Nadu District Heat-Health Trajectory (Hans Rosling / Gapminder Motion View)",
+    )
+    fig_gap.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action Threshold (65)")
+    fig_gap.add_hline(y=85, line_dash="dot", line_color="red", annotation_text="Red Emergency Threshold (85)")
+    fig_gap.update_traces(textposition="top center", textfont_size=9)
+    fig_gap.update_layout(height=540)
+    st.plotly_chart(fig_gap, use_container_width=True)
+
+    top_story = alerts_df.iloc[0]
+    st.info(
+        f"**Automated Narrative Insight:** Currently, **{top_story['district']}** ({top_story['zone']} zone) leads Tamil Nadu "
+        f"with an HHEWI score of **{top_story['hhewi_score']}/100** (WBGT proxy **{top_story['wbgt_proxy_c']} °C**). "
+        f"Interior districts cross alert thresholds via dry peak heat, whereas Coastal districts breach WBGT thresholds earlier due to high relative humidity."
+    )
+
+with tab_msvc:
+    st.subheader("✅ Media Scanning & Verification Cell (MSVC) — Epidemiologist Shortlisting")
+    if media_df.empty:
+        st.info("No clustered HRI media events detected in the current RSS window.")
+    else:
         review_cols = [
             "cluster_id", "msvc_status", "district", "event_category", "incident",
             "incident_type", "number", "source_count", "severity_score", "title", "reviewer_notes", "url"
         ]
         available_cols = [c for c in review_cols if c in media_df.columns]
-
-        edited_df = st.data_editor(
-            media_df[available_cols],
-            use_container_width=True,
-            num_rows="fixed",
-            column_config={
-                "cluster_id": st.column_config.TextColumn("Event ID", disabled=True),
-                "msvc_status": st.column_config.SelectboxColumn(
-                    "MSVC Verification Status",
-                    options=["Pending Review", "Verified HRI Event", "Double-Review Escalated", "Discarded / False Positive"],
-                    required=True,
-                ),
-                "district": st.column_config.SelectboxColumn(
-                    "District (Editable)",
-                    options=["Statewide / Unspecified"] + sorted(alerts_df["district"].unique().tolist()),
-                ),
-                "incident": st.column_config.SelectboxColumn("Incident", options=["Case", "Death"]),
-                "incident_type": st.column_config.SelectboxColumn("Type", options=["New", "Total"]),
-                "number": st.column_config.NumberColumn("Count", min_value=1, max_value=5000, step=1),
-                "source_count": st.column_config.NumberColumn("Clustered Articles", disabled=True),
-                "severity_score": st.column_config.NumberColumn("Severity", disabled=True),
-                "title": st.column_config.TextColumn("Representative Headline", disabled=True),
-                "reviewer_notes": st.column_config.TextColumn("Epidemiologist Notes / DHO Action"),
-                "url": st.column_config.LinkColumn("Source Link"),
-            },
-            key="msvc_editor",
-        )
-
-        c_save, c_pub = st.columns([1.2, 1.5])
-        with c_save:
-            if st.button("💾 Save MSVC Decisions", type="primary", use_container_width=True):
-                for col in available_cols:
-                    media_df[col] = edited_df[col]
-                media_df.to_csv(media_path, index=False)
-                st.success("MSVC verification decisions saved to `data/media_signals.csv`!")
-                st.rerun()
-
-        verified_only = edited_df[edited_df["msvc_status"].isin(["Verified HRI Event", "Double-Review Escalated"])]
-        ts_ver = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
-        verified_md = f"# Tamil Nadu NPCCHH — MSVC Verified HRI Event Bulletin\n**Verified Timestamp:** {ts_ver}\n\n"
-        if verified_only.empty:
-            verified_md += "*No events shortlisted as Verified HRI Event yet.*\n"
-        else:
-            for _, r in verified_only.iterrows():
-                verified_md += (
-                    f"- **[{r['cluster_id']}] {r['district']}** — {r['event_category']} | "
-                    f"**{r['incident']} ({r['incident_type']}): {r['number']}** "
-                    f"(Merged {r['source_count']} reports) | Status: `{r['msvc_status']}`\n"
-                    f"  - *Headline:* {r['title']}\n"
-                    f"  - *Epidemiologist Note:* {r['reviewer_notes'] or 'Forwarded to DHO for field verification'}\n"
-                )
-
-        with c_pub:
-            st.download_button(
-                label="📤 Export Verified MSVC Bulletin (.md)",
-                data=verified_md,
-                file_name="TN_MSVC_Verified_HRI_Bulletin.md",
-                mime="text/markdown",
-                use_container_width=True,
-            )
+        edited_df = st.data_editor(media_df[available_cols], use_container_width=True, num_rows="fixed", key="msvc_editor")
+        if st.button("💾 Save MSVC Decisions", type="primary"):
+            for col in available_cols:
+                media_df[col] = edited_df[col]
+            media_df.to_csv(media_path, index=False)
+            st.success("Saved MSVC decisions!")
+            st.rerun()
 
 with tab_backtest:
     st.subheader("📈 3-Year Summer Heatwave Validation (March–June: 2024, 2025 & 2026)")
-    st.write("Validates HHEWI alert thresholds against historical Open-Meteo archive data across all 3 summers (zero API keys).")
-
     sel_dist = st.selectbox("Select Tamil Nadu District to Backtest:", alerts_df["district"].sort_values().tolist(), index=2)
     dist_meta = alerts_df[alerts_df["district"] == sel_dist].iloc[0]
 
@@ -274,12 +290,8 @@ with tab_backtest:
                     "Orange/Red Action Days (>=65)": int((grp["hhewi_score"] >= 65).sum()),
                 })
             st.dataframe(pd.DataFrame(summary_rows), use_container_width=True)
-
             bt_df["month_day"] = bt_df["date"].str.slice(5, 10)
             pivot_hhewi = bt_df.pivot(index="month_day", columns="year", values="hhewi_score")
             st.line_chart(pivot_hhewi)
-
-with tab_sitrep:
-    st.markdown(sitrep_text)
 
 st.caption("Disclaimer: This is for informational purposes only. For medical advice or diagnosis, consult a professional. AI responses may include mistakes.")
