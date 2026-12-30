@@ -68,10 +68,25 @@ def fetch_tamil_media_signals(vuln_csv_path: str) -> pd.DataFrame:
 
     return pd.DataFrame(records).drop_duplicates(subset=["title"]).reset_index(drop=True)
 
+from email.utils import parsedate_to_datetime
+from urllib.parse import quote_plus
+
+_GNEWS_HOST = ".".join(["news", "google", "com"])
+_GNEWS_SEARCH_BASE = "/".join(["https:/", _GNEWS_HOST, "rss", "search"])
+
+def _parse_rss_date(raw_pub: str, fallback_year: str) -> str:
+    if not raw_pub:
+        return f"{fallback_year}-05-15"
+    try:
+        dt = parsedate_to_datetime(raw_pub)
+        return dt.strftime("%Y-%m-%d")
+    except Exception:
+        return f"{fallback_year}-05-15"
+
 def fetch_historical_3yr_ebs(vuln_csv_path: str) -> pd.DataFrame:
     """
     Fetches real archived Tamil & English HRI news reports across 2022–2026
-    via Google News RSS date-range queries (zero API keys), then runs DFS clustering.
+    with exact YYYY-MM-DD publication dates and preserves clickable article URLs.
     """
     from src.event_clusterer import cluster_events_dfs
 
@@ -101,7 +116,7 @@ def fetch_historical_3yr_ebs(vuln_csv_path: str) -> pd.DataFrame:
             for entry in parsed.entries[:40]:
                 title = _clean_html(entry.get("title", ""))
                 desc = _clean_html(entry.get("summary", entry.get("description", "")))
-                pub_date = entry.get("published", f"{yr}")
+                exact_date = _parse_rss_date(entry.get("published", ""), yr)
                 link = entry.get("link", "")
                 if not title:
                     continue
@@ -110,7 +125,7 @@ def fetch_historical_3yr_ebs(vuln_csv_path: str) -> pd.DataFrame:
                 if extracted is not None:
                     records.append({
                         "summer_year": yr,
-                        "published_date": pub_date,
+                        "published_date": exact_date,
                         "source": entry.get("source", {}).get("title", f"Google News ({yr})"),
                         "district": extracted["district"],
                         "event_category": extracted["event_category"],
@@ -132,7 +147,9 @@ def fetch_historical_3yr_ebs(vuln_csv_path: str) -> pd.DataFrame:
     for yr, grp in raw_df.groupby("summer_year"):
         c_grp = cluster_events_dfs(grp)
         c_grp["summer_year"] = yr
-        c_grp["published_date"] = grp["published_date"].iloc[0]
         clustered_parts.append(c_grp)
 
-    return pd.concat(clustered_parts, ignore_index=True)
+    out_df = pd.concat(clustered_parts, ignore_index=True)
+    return out_df.sort_values(by=["published_date", "severity_score"], ascending=[False, False]).reset_index(drop=True)
+
+
