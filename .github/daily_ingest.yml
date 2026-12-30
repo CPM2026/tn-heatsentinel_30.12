@@ -2,8 +2,8 @@ name: TN-HeatSentinel Automated Surveillance Pipeline
 
 on:
   schedule:
-    - cron: '0 */6 * * *'  # Runs every 6 hours (UTC)
-  workflow_dispatch:       # Allows manual trigger from GitHub UI
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,13 +25,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Weather, Tamil Media NLP & Risk Fusion Pipeline
+      - name: Run Weather, Tamil Media NLP, Risk Fusion & Alert Feed Generator
         run: |
-          python src/run_pipeline.py
+          python -m src.run_pipeline
 
       - name: Commit and push updated surveillance data
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "TN-HeatSentinel Bot"
-          git add data/live_alerts.csv data/media_signals.csv data/weather_latest.csv
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update HRI surveillance alerts [skip ci]" && git push)
+          git add data/live_alerts.csv data/media_signals.csv data/weather_latest.csv data/alerts_feed.xml data/daily_sitrep.md
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update HRI surveillance & SitRep [skip ci]" && git push)
