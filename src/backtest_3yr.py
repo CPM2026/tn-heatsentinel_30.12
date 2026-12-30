@@ -4,7 +4,7 @@ import numpy as np
 from src.ingest_weather import compute_heat_index_c, compute_wbgt_proxy
 from src.risk_engine import assign_alert_level
 
-ARCHIVE_ENDPOINT = "https://" + "https://open-meteo.com"
+ARCHIVE_ENDPOINT = "https://open-meteo.com"
 
 def _parse_daily_records(daily: dict, district: str, zone: str, vuln_score: float) -> list:
     dates = daily.get("time", [])
@@ -73,10 +73,6 @@ def run_3yr_summer_backtest(district: str, lat: float, lon: float, zone: str, vu
     return pd.DataFrame(_parse_daily_records(daily, district, zone, vuln_score))
 
 def run_custom_gapminder_backtest(alerts_df: pd.DataFrame, selected_districts: list) -> pd.DataFrame:
-    """
-    Fetches real 2024–2026 summer archive data for the user-selected primary district
-    and any comparison districts, aggregated into 10-day windows for Gapminder animation.
-    """
     sub = alerts_df[alerts_df["district"].isin(selected_districts)].reset_index(drop=True)
     if sub.empty:
         return pd.DataFrame()
