@@ -6,58 +6,34 @@ import pandas as pd
 
 TN_GEOJSON_MIRRORS = [
     urlunparse(("https", "https://githubusercontent.com", "/udit-001/india-maps-data/master/geojson/states/tamil-nadu.geojson", "", "", "")),
-    urlunparse(("https", "https://githubusercontent.com", "/Subhash9325/GeoJson-Data-of-Indian-States/master/Indian_States", "", "", "")),
+    urlunparse(("https", "https://githubusercontent.com", "/geohacker/india/master/district/india_district.geojson", "", "", "")),
 ]
 
 NAME_NORMALIZE = {
-    "kancheepuram": "Kanchipuram",
-    "kanchipuram": "Kanchipuram",
-    "tiruvallur": "Tiruvallur",
-    "thiruvallur": "Tiruvallur",
-    "viluppuram": "Villupuram",
-    "villupuram": "Villupuram",
-    "tiruchirappalli": "Tiruchirappalli",
-    "trichy": "Tiruchirappalli",
-    "thoothukkudi": "Thoothukudi",
-    "tuticorin": "Thoothukudi",
-    "kanniyakumari": "Kanniyakumari",
-    "kanyakumari": "Kanniyakumari",
-    "the nilgiris": "The Nilgiris",
-    "nilgiris": "The Nilgiris",
-    "sivaganga": "Sivaganga",
-    "sivagangai": "Sivaganga",
-    "virudhunagar": "Virudhunagar",
-    "tirunelveli": "Tirunelveli",
-    "ramanathapuram": "Ramanathapuram",
-    "nagapattinam": "Nagapattinam",
-    "mayiladuthurai": "Mayiladuthurai",
-    "thanjavur": "Thanjavur",
-    "thiruvarur": "Tiruvarur",
-    "tiruvarur": "Tiruvarur",
-    "pudukkottai": "Pudukkottai",
-    "ariyalur": "Ariyalur",
-    "perambalur": "Perambalur",
-    "cuddalore": "Cuddalore",
-    "kallakurichi": "Kallakurichi",
-    "tiruvannamalai": "Tiruvannamalai",
-    "vellore": "Vellore",
-    "ranipet": "Ranipet",
-    "tirupattur": "Tirupattur",
-    "tirupathur": "Tirupattur",
-    "krishnagiri": "Krishnagiri",
-    "dharmapuri": "Dharmapuri",
-    "salem": "Salem",
-    "namakkal": "Namakkal",
-    "erode": "Erode",
-    "tiruppur": "Tiruppur",
-    "coimbatore": "Coimbatore",
-    "karur": "Karur",
-    "dindigul": "Dindigul",
-    "madurai": "Madurai",
-    "theni": "Theni",
-    "tenkasi": "Tenkasi",
-    "chengalpattu": "Chengalpattu",
-    "chennai": "Chennai",
+    "kancheepuram": "Kanchipuram", "kanchipuram": "Kanchipuram",
+    "tiruvallur": "Tiruvallur", "thiruvallur": "Tiruvallur",
+    "viluppuram": "Villupuram", "villupuram": "Villupuram",
+    "tiruchirappalli": "Tiruchirappalli", "trichy": "Tiruchirappalli",
+    "thoothukkudi": "Thoothukudi", "tuticorin": "Thoothukudi",
+    "kanniyakumari": "Kanniyakumari", "kanyakumari": "Kanniyakumari",
+    "the nilgiris": "The Nilgiris", "nilgiris": "The Nilgiris",
+    "sivaganga": "Sivaganga", "sivagangai": "Sivaganga",
+    "virudhunagar": "Virudhunagar", "tirunelveli": "Tirunelveli",
+    "ramanathapuram": "Ramanathapuram", "nagapattinam": "Nagapattinam",
+    "mayiladuthurai": "Mayiladuthurai", "thanjavur": "Thanjavur",
+    "thiruvarur": "Tiruvarur", "tiruvarur": "Tiruvarur",
+    "pudukkottai": "Pudukkottai", "ariyalur": "Ariyalur",
+    "perambalur": "Perambalur", "cuddalore": "Cuddalore",
+    "kallakurichi": "Kallakurichi", "tiruvannamalai": "Tiruvannamalai",
+    "vellore": "Vellore", "ranipet": "Ranipet",
+    "tirupattur": "Tirupattur", "tirupathur": "Tirupattur",
+    "krishnagiri": "Krishnagiri", "dharmapuri": "Dharmapuri",
+    "salem": "Salem", "namakkal": "Namakkal",
+    "erode": "Erode", "tiruppur": "Tiruppur",
+    "coimbatore": "Coimbatore", "karur": "Karur",
+    "dindigul": "Dindigul", "madurai": "Madurai",
+    "theni": "Theni", "tenkasi": "Tenkasi",
+    "chengalpattu": "Chengalpattu", "chennai": "Chennai",
 }
 
 def _extract_dist_name(props: dict) -> str:
@@ -91,6 +67,9 @@ def build_boundaries(vuln_csv_path: str, out_dir: str):
     tn_features = []
     for feat in raw_geo.get("features", []):
         props = feat.get("properties", {})
+        state_val = str(props.get("NAME_1") or props.get("ST_NM") or props.get("stname") or "Tamil Nadu").lower()
+        if "tamil" not in state_val and "stname" in props:
+            continue
         raw_dist = _extract_dist_name(props)
         if not raw_dist:
             continue
