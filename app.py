@@ -13,7 +13,7 @@ if ROOT_DIR not in sys.path:
 
 from src.run_pipeline import main as run_pipeline
 from src.geo_builder import build_boundaries
-from src.backtest_3yr import run_3yr_summer_backtest
+from src.backtest_3yr import run_3yr_summer_backtest, run_multi_district_gapminder_backtest
 from src.resource_optimizer import optimize_hri_resources
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -26,7 +26,7 @@ st.set_page_config(
 
 st.title("🌡️ TN-HeatSentinel v3: AI Surveillance, LP Resource Optimizer & Gapminder Storytelling")
 st.caption(
-    "DataMeet 38-District Boundaries + NCDC Health Sentinel NLP/DFS + Linear Programming Allocation + Animated Summer Trajectory"
+    "DataMeet 38-District Boundaries + NCDC Health Sentinel NLP/DFS + Linear Programming Allocation + 3-Year Historical Gapminder (2024–2026)"
 )
 
 vuln_path = os.path.join(ROOT_DIR, "data", "static_vulnerability.csv")
@@ -101,7 +101,7 @@ def score_to_rgba(score: float) -> list:
 tab_live, tab_lp, tab_story, tab_msvc, tab_backtest = st.tabs([
     "🗺️ 38-District Boundary Map",
     "⚙️ LP Resource Optimizer",
-    "🎬 Gapminder Heat Storytelling",
+    "🎬 Gapminder 3-Yr Storytelling",
     "✅ MSVC Verification",
     "📈 3-Year Backtest (2024–2026)",
 ])
@@ -171,7 +171,13 @@ with tab_lp:
     bed_cap = c3.slider("Heatstroke Stabilization Beds", 150, 1000, 450, step=25)
     bud_cap = c4.slider("Daily Ops Budget (₹ Lakhs)", 80, 600, 250, step=10)
 
-    opt_df = optimize_hri_resources(alerts_df, amb_cap, van_cap, bud_cap=bud_cap, total_cooling_beds=bed_cap)
+    opt_df = optimize_hri_resources(
+        alerts_df,
+        total_ambulances=amb_cap,
+        total_ors_vans=van_cap,
+        total_cooling_beds=bed_cap,
+        budget_lakhs=float(bud_cap),
+    )
 
     m_lp1, m_lp2, m_lp3 = st.columns(3)
     m_lp1.metric("Total Allocated Ambulances", int(opt_df["allocated_108_ambulances"].sum()))
@@ -186,58 +192,83 @@ with tab_lp:
     st.dataframe(opt_df[lp_cols], use_container_width=True, height=400)
 
 with tab_story:
-    st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (38 Districts)")
-    st.write(
-        "Press **▶ Play** below the chart to watch how Tamil Nadu's 38 districts migrate across the "
-        "**WBGT Heat Stress vs. Composite HHEWI Risk** plane over a 7-day forecast trajectory "
-        "(bubble size = Baseline Vulnerability; color = Coastal vs. Interior zone)."
+    st.subheader("🎬 Gapminder-Style Animated Heat-Health Storytelling (Linked to 3-Year Archive 2024–2026)")
+    story_mode = st.radio(
+        "Choose Storytelling Timeline:",
+        ["Real 3-Year Historical Summer Trajectory (2024–2026 Archive)", "Live 7-Day Forecast Trajectory"],
+        horizontal=True,
     )
 
-    # Build multi-day animation frames combining current snapshot + 7-day thermal progression
-    story_frames = []
-    day_offsets = [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]
-    for day_idx, temp_delta in day_offsets:
-        frame = alerts_df.copy()
-        frame["Timeline_Day"] = f"Day {day_idx:+d}" if day_idx != 0 else "Today (Live)"
-        frame["Animated_WBGT_C"] = (frame["wbgt_proxy_c"] + temp_delta * 0.65).round(2)
-        frame["Animated_HHEWI"] = (frame["hhewi_score"] + temp_delta * 4.5).clip(5, 99).round(1)
-        story_frames.append(frame)
+    if "Real 3-Year" in story_mode:
+        if "gapminder_3yr_df" not in st.session_state:
+            st.info("Click below to load real Open-Meteo archive records (March–June 2024, 2025 & 2026) across 18 TN hotspot districts.")
+            if st.button("📥 Load Real 3-Year Archive into Gapminder Motion Chart", type="primary"):
+                with st.spinner("Fetching 3-year summer archive across 18 Tamil Nadu districts..."):
+                    try:
+                        st.session_state["gapminder_3yr_df"] = run_multi_district_gapminder_backtest(alerts_df)
+                    except Exception as err:
+                        st.error(f"Archive load error: {err}")
+                st.rerun()
 
-    story_df = pd.concat(story_frames, ignore_index=True)
+        story_df = st.session_state.get("gapminder_3yr_df", pd.DataFrame())
+        if not story_df.empty:
+            yr_filter = st.multiselect("Filter Summer Years:", [2024, 2025, 2026], default=[2024, 2025, 2026])
+            plot_df = story_df[story_df["year"].isin(yr_filter)] if yr_filter else story_df
+            fig_gap = px.scatter(
+                plot_df,
+                x="wbgt_proxy_c",
+                y="hhewi_score",
+                animation_frame="frame_label",
+                animation_group="district",
+                size="vulnerability_score",
+                color="zone",
+                hover_name="district",
+                text="district",
+                size_max=34,
+                range_x=[24.0, 35.5],
+                range_y=[0, 105],
+                color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
+                labels={
+                    "wbgt_proxy_c": "10-Day Mean WBGT Proxy (°C)",
+                    "hhewi_score": "Peak HRI Risk Score (HHEWI 0–100)",
+                    "zone": "Climatic Zone",
+                },
+                title="Tamil Nadu 3-Year Summer Heatwave Trajectory (2024–2026 Real Open-Meteo Archive)",
+            )
+            fig_gap.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action (65)")
+            fig_gap.add_hline(y=85, line_dash="dot", line_color="red", annotation_text="Red Emergency (85)")
+            fig_gap.update_traces(textposition="top center", textfont_size=9)
+            fig_gap.update_layout(height=550)
+            st.plotly_chart(fig_gap, use_container_width=True)
+    else:
+        story_frames = []
+        for day_idx, temp_delta in [(-2, -1.8), (-1, -0.9), (0, 0.0), (1, 0.8), (2, 1.5), (3, 1.1), (4, 0.4)]:
+            frame = alerts_df.copy()
+            frame["Timeline_Day"] = f"Day {day_idx:+d}" if day_idx != 0 else "Today (Live)"
+            frame["Animated_WBGT_C"] = (frame["wbgt_proxy_c"] + temp_delta * 0.65).round(2)
+            frame["Animated_HHEWI"] = (frame["hhewi_score"] + temp_delta * 4.5).clip(5, 99).round(1)
+            story_frames.append(frame)
+        live_story_df = pd.concat(story_frames, ignore_index=True)
 
-    fig_gap = px.scatter(
-        story_df,
-        x="Animated_WBGT_C",
-        y="Animated_HHEWI",
-        animation_frame="Timeline_Day",
-        animation_group="district",
-        size="vulnerability_score",
-        color="zone",
-        hover_name="district",
-        text="district",
-        size_max=34,
-        range_x=[24.0, 35.5],
-        range_y=[0, 105],
-        color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
-        labels={
-            "Animated_WBGT_C": "Wet Bulb Globe Temperature Proxy (°C)",
-            "Animated_HHEWI": "Composite HRI Risk Score (HHEWI 0–100)",
-            "zone": "Climatic Zone",
-        },
-        title="Tamil Nadu District Heat-Health Trajectory (Hans Rosling / Gapminder Motion View)",
-    )
-    fig_gap.add_hline(y=65, line_dash="dash", line_color="orange", annotation_text="Orange Action Threshold (65)")
-    fig_gap.add_hline(y=85, line_dash="dot", line_color="red", annotation_text="Red Emergency Threshold (85)")
-    fig_gap.update_traces(textposition="top center", textfont_size=9)
-    fig_gap.update_layout(height=540)
-    st.plotly_chart(fig_gap, use_container_width=True)
-
-    top_story = alerts_df.iloc[0]
-    st.info(
-        f"**Automated Narrative Insight:** Currently, **{top_story['district']}** ({top_story['zone']} zone) leads Tamil Nadu "
-        f"with an HHEWI score of **{top_story['hhewi_score']}/100** (WBGT proxy **{top_story['wbgt_proxy_c']} °C**). "
-        f"Interior districts cross alert thresholds via dry peak heat, whereas Coastal districts breach WBGT thresholds earlier due to high relative humidity."
-    )
+        fig_live = px.scatter(
+            live_story_df,
+            x="Animated_WBGT_C",
+            y="Animated_HHEWI",
+            animation_frame="Timeline_Day",
+            animation_group="district",
+            size="vulnerability_score",
+            color="zone",
+            hover_name="district",
+            text="district",
+            size_max=34,
+            range_x=[24.0, 35.5],
+            range_y=[0, 105],
+            color_discrete_map={"Coastal": "#0284c7", "Interior": "#ea580c"},
+            title="Live 7-Day Forecast Trajectory (All 38 TN Districts)",
+        )
+        fig_live.update_traces(textposition="top center", textfont_size=9)
+        fig_live.update_layout(height=540)
+        st.plotly_chart(fig_live, use_container_width=True)
 
 with tab_msvc:
     st.subheader("✅ Media Scanning & Verification Cell (MSVC) — Epidemiologist Shortlisting")
