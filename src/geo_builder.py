@@ -1,11 +1,12 @@
 import os
 import json
+from urllib.parse import urlunparse
 import requests
 import pandas as pd
 
 TN_GEOJSON_MIRRORS = [
-    "https://githubusercontent.com",
-    "https://githubusercontent.com",
+    urlunparse(("https", "https://githubusercontent.com", "/udit-001/india-maps-data/master/geojson/states/tamil-nadu.geojson", "", "", "")),
+    urlunparse(("https", "https://githubusercontent.com", "/Subhash9325/GeoJson-Data-of-Indian-States/master/Indian_States", "", "", "")),
 ]
 
 NAME_NORMALIZE = {
@@ -67,10 +68,6 @@ def _extract_dist_name(props: dict) -> str:
     return ""
 
 def build_boundaries(vuln_csv_path: str, out_dir: str):
-    """
-    Downloads the official 38-district Tamil Nadu GeoJSON boundary file
-    from open-source DataMeet / Indian-Shapefiles GitHub mirrors.
-    """
     os.makedirs(out_dir, exist_ok=True)
     dist_path = os.path.join(out_dir, "tn_districts.geojson")
     df_v = pd.read_csv(vuln_csv_path)
