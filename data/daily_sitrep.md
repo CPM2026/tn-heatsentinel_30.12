@@ -1,16 +1,16 @@
 # TAMIL NADU NPCCHH — DAILY HEAT-HEALTH SURVEILLANCE SITREP
-**Generated At:** 2027-01-01 19:49:01 IST
+**Generated At:** 2027-01-02 04:36:23 IST
 **Summary:** 0 RED | 0 ORANGE | 0 YELLOW Districts
 
 ## 1. Priority Action Districts (HHEWI >= 65)
 - No districts currently in ORANGE or RED emergency threshold.
 
 ## 2. Top 5 Hottest Districts by WBGT Proxy
-- **Kanniyakumari**: WBGT 30.37°C (Max 33.5°C, RH 71.0%)
-- **Tirunelveli**: WBGT 29.58°C (Max 32.2°C, RH 75.0%)
-- **Sivaganga**: WBGT 29.26°C (Max 32.7°C, RH 68.0%)
-- **Tiruchirappalli**: WBGT 29.09°C (Max 31.7°C, RH 75.0%)
-- **Kallakurichi**: WBGT 28.94°C (Max 31.2°C, RH 78.0%)
+- **Namakkal**: WBGT 30.65°C (Max 30.8°C, RH 98.0%)
+- **Kanniyakumari**: WBGT 30.49°C (Max 32.8°C, RH 78.0%)
+- **Salem**: WBGT 30.43°C (Max 31.3°C, RH 91.0%)
+- **Sivaganga**: WBGT 29.92°C (Max 30.9°C, RH 90.0%)
+- **Tirunelveli**: WBGT 29.79°C (Max 31.3°C, RH 85.0%)
 
 ## 3. Verified Vernacular Event-Based Signals (Tamil & English)
 - No HRI media incidents detected in the current window.
